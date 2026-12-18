@@ -1,10 +1,12 @@
-# Football API | Kurulum ve işletim
+# Football API | Setup and operations
 
-[Proje özeti](README.md) · [Uygulama entegrasyonu](docs/entegrasyon.md) · [Çalışan sunucu istemcisi](examples/football.mjs) · [OpenAPI](openapi.json)
+[Project overview](README.md) · [Application integration guide](docs/entegrasyon.md) · [Sample server-side client](examples/football.mjs) · [OpenAPI](openapi.json)
 
-## 1. Kurulum türünü seçin
+## 1. Choose your setup
 
-Mevcut bir Worker kullanıyorsanız yalnızca uygulama sunucusu gerekir. Yöneticiden kök adresi ve uygulama tokenini güvenli şekilde alın. Uygulama sunucunuza sağlayıcı anahtarı eklemeyin. Node.js 22.19 veya üzerinde boş bir deneme klasörüne `examples/football.mjs` ile `examples/.env.example` dosyalarını kopyalayın.
+If you already have access to a deployed Worker, you only need an application server. Ask the service administrator to send you the base URL and application token over a secure channel. Keep the provider key on the Worker.
+
+To try the client with Node.js 22.19 or later, copy `examples/football.mjs` and `examples/.env.example` into an empty directory. Run these commands there.
 
 ```sh
 npm init -y
@@ -13,18 +15,20 @@ printf '\n.env\n' >> .gitignore
 cp -n .env.example .env
 ```
 
-`.env` içinde `FOOTBALL_ORIGIN` alanına HTTPS kök adresini yol eklemeden yazın. `APP_TOKEN` alanını doldurun. Aşağıdaki ilk komut bir canlı liste isteği yapar. İkinci komuttaki 42 yerine listeden aldığınız kimliği koyun. İkinci komut maç özetini alır. Her komut yaklaşık 30 saniye WebSocket dinler.
+In `.env`, set `FOOTBALL_ORIGIN` to the HTTPS origin without a path. Set `APP_TOKEN` to the token you received.
+
+The first command below fetches the list of live matches. Replace `42` in the second command with a match ID from that list to fetch the match summary. Each command listens for WebSocket messages for about 30 seconds.
 
 ```sh
 node --env-file=.env football.mjs
 node --env-file=.env football.mjs 42
 ```
 
-Kendi servisinizi kurmak için sonraki bölümü izleyin. Depoda yerel araç dizini veya üretim erişim bilgileri bulunmaz.
+To run your own Worker, continue to the next section. The repository excludes local tool installations and production credentials.
 
-## 2. GitHub’dan veya ZIP’ten temiz kurulum
+## 2. Set up a fresh clone or ZIP download
 
-Node.js 22.19 veya üstü, npm ve Rust stable gerekir. [Rust kurulumu](https://rustup.rs/) tamamlandıktan sonra proje kökünde çalıştırın.
+You need Node.js 22.19 or later, npm, and stable Rust. After [installing Rust](https://rustup.rs/), run these commands from the project root.
 
 ```sh
 rustup target add wasm32-unknown-unknown
@@ -34,68 +38,79 @@ npm ci
 npm run setup:local
 ```
 
-`setup:local` eksikse `.dev.vars` oluşturur ve boş `APP_TOKEN` için güvenli rastgele bir değer üretir. Bu dosyada iki ayrı sır bulunur.
+The `setup:local` script creates `.dev.vars` if it is missing and generates a secure random value for `APP_TOKEN` if it is empty. The file holds two separate secrets.
 
-| Ad | Amaç |
+| Name | Purpose |
 |---|---|
-| `SPORTS_API_KEY` | SportsAPI Pro hesabından alınan sağlayıcı anahtarı. Yalnız kaynak sunucusuna `x-api-key` başlığıyla gider. |
-| `APP_TOKEN` | Kendi servisinize erişim içindir. En az 32 karakter olmalıdır. Yetkili uygulama sunucusuna ayrı ve güvenli şekilde iletilir. |
+| `SPORTS_API_KEY` | The provider key from your SportsAPI Pro account. The Worker sends it only to the provider in the `x-api-key` header. |
+| `APP_TOKEN` | Grants access to your Worker. Use at least 32 characters. Share it separately with the authorized application server over a secure channel. |
 
-Gerçek anahtarı yalnız `.dev.vars` dosyasına girin. Örnek dosya `.dev.vars.example` boş kalmalı. Dosyanın Git dışında olduğunu `git check-ignore .dev.vars` ile kontrol edin. Örneklerdeki terminal komutları sırları giriş parametresi olarak almaz. Anahtarları ekran görüntüsünde, istek URL’sinde, mobil uygulama paketinde veya GitHub’da paylaşmayın.
+For local development, enter the provider key only in `.dev.vars`. Leave the values in `.dev.vars.example` blank. Run `git check-ignore .dev.vars` to confirm that Git ignores the file. The examples read secrets from files so you can keep them out of command-line arguments. Keep secrets out of screenshots, request URLs, mobile app bundles, and GitHub.
 
-Anahtarları ayarladıktan sonra `npm run dev` ile yerel Worker'ı başlatın. İkinci terminalde proje kökünden aşağıdaki kontrolü yapın. Sağlık kontrolü sağlayıcıya ulaşmaz. İkinci çağrı bir REST isteği harcar.
+Start the local Worker with `npm run dev`. In a second terminal, run the following checks from the project root. The health check runs entirely on the Worker. The second command uses one provider REST request.
 
 ```sh
 curl -fsS http://127.0.0.1:8787/health
 FOOTBALL_ORIGIN=http://127.0.0.1:8787 node --env-file=.dev.vars examples/football.mjs
 ```
 
-## 3. SportsAPI Pro bağlantı testi
+## 3. Test the SportsAPI Pro connection
 
-Önce doğrudan sağlayıcı testini yapın. Bu komutlar Worker dağıtımı gerektirmez.
+Run the provider probes directly before deploying the Worker. You can run both commands locally.
 
 ```sh
 npm run probe
 npm run probe -- 12345678
 ```
 
-İkinci komutta örnek numarayı sağlayıcının güncel canlı maç kimliğiyle değiştirin. İlk komut `live-scores` kanalına, ikinci komut maçın dört kanalına bağlanır. Test en fazla 25 saniye bekler. Ekrana anahtar veya maç içeriği yazmaz.
+The first command subscribes to `live-scores`. The second subscribes to all four channels for one match. Replace the example ID with a live match ID from the provider. Each probe waits up to 25 seconds and keeps credentials and match data out of the terminal output.
 
-| Test sonucu | Anlamı |
+| Result | Meaning |
 |---|---|
-| `live_update` | Beklenen abonelikler ve en az bir güncelleme alındı. Maç testinde her kanalda veri görüldü. |
-| `partial_live_update` | Bütün abonelikler onaylandı, ancak bazı kanallarda süre içinde veri gelmedi. |
-| `subscribed_no_update` | Bağlantı kuruldu, test penceresinde güncelleme görülmedi. |
-| `http_rejected` | Bağlantı reddedildi. 401 için sağlayıcı anahtarını kontrol edin. |
-| `timeout`, `closed`, `network_error` | Bağlantı kurulumunu, ağı veya test süresini kontrol edin. |
+| `live_update` | The provider confirmed the expected subscriptions and sent at least one update. For the match probe, every channel also delivered data. |
+| `partial_live_update` | The provider confirmed all subscriptions, but some channels delivered no data during the test. |
+| `subscribed_no_update` | The connection opened and the test ended before an update arrived. |
+| `http_rejected` | The provider rejected the connection. For HTTP 401, check the provider key. |
+| `timeout`, `closed`, `network_error` | Check the connection setup, network, and test duration. |
 
-Yalnız HTTP 101 görmek canlı yayının doğrulandığı anlamına gelmez. `welcome`, `subscribed`, `snapshot` ve `update` ayrı izlenir. Kısmi veya sessiz test 2, bağlantı hatası 1, tam başarı 0 ile sonlanır.
+HTTP 101 confirms the WebSocket upgrade. To verify data delivery, the probe tracks `welcome`, `subscribed`, `snapshot`, and `update` separately. The exit code is 0 for full success, 1 for a connection failure, and 2 for partial results or a subscription with no updates.
 
-## 4. REST sözleşmesi
+## 4. REST API
 
-[OpenAPI 3.1 belgesi](./openapi.json) istek yollarını ve hata biçimini içerir. `/health` dışında her GET isteğinde `Authorization: Bearer <APP_TOKEN>` gerekir. Veri yanıtlarında üst düzey `data` alanı ve `Cache-Control: private, no-store` bulunur. Yalnız belgelenen sorgu parametreleri kabul edilir.
+The [OpenAPI 3.1 specification](./openapi.json) describes request paths and error responses. Every GET request except `/health` requires the `Authorization: Bearer <APP_TOKEN>` header. Successful data responses include a top-level `data` field and the `Cache-Control: private, no-store` header. The Worker accepts only the documented query parameters.
 
-| Yol | Dönen bilgi |
+| Path | Response |
 |---|---|
-| `/health` | Worker çalışıyor mu? Sağlayıcının erişilebilirliğini ölçmez. |
-| `/v1/matches?date=2026-12-18&page=1` | UTC tarihine göre fikstür. Sayfa isteğe bağlıdır. Varsa `pagination.page` ve `pagination.totalPages` döner. |
-| `/v1/matches/live` | Canlı maç kimlikleri, takım adları, skorlar ve durumlar |
-| `/v1/matches/{id}` | Takımlar, lig, stat, başlangıç zamanı, skor ve varsa hakem bilgileri |
-| `/v1/matches/{id}/lineups` | Kadro onayı, diziliş, oyuncular ve yedek bilgisi |
-| `/v1/matches/{id}/players` | Süre, puan, pas, gol, asist, xG gibi mevcut performans alanları |
-| `/v1/matches/{id}/statistics` | Dönemlere ve gruplara göre iki takımın istatistikleri |
-| `/v1/matches/{id}/events` | Gol, kart, değişiklik, ek süre ve mevcut VAR olayları |
-| `/v1/matches/{id}/referees` | Kaynağın tanımladığı orta hakem. Tüm hakem ekibi henüz desteklenmiyor. |
+| `/health` | Worker status. This check does not contact the provider. |
+| `/v1/matches?date=2026-12-18&page=1` | Fixtures for a UTC date. The page number is optional. The response includes `pagination.page` and `pagination.totalPages` when available. |
+| `/v1/matches/live` | Live match IDs, team names, scores, and match status |
+| `/v1/matches/{id}` | Teams, competition, venue, kickoff time, score, and referee details when available |
+| `/v1/matches/{id}/lineups` | Lineup confirmation, formations, players, and substitute flags |
+| `/v1/matches/{id}/players` | Available player statistics, including minutes played, ratings, passes, goals, assists, and expected goals (xG) |
+| `/v1/matches/{id}/statistics` | Statistics for both teams by period and category |
+| `/v1/matches/{id}/events` | Goals, cards, substitutions, added time, and available VAR decisions |
+| `/v1/matches/{id}/referees` | The main referee identified by the provider. The full officiating crew is currently unavailable. |
 
-Maç numarası SportsAPI Pro Football V2 kimliğidir. Eksik veriyi sıfır saymayın. Kadroda `substitute` alanını dikkate alın. `confirmed` alanı true olmadan resmî kadro etiketi göstermeyin. Maçlar ve başlangıç saatleri için [sağlayıcının maç belgesi](https://www.sportsapipro.com/docs/api-reference/football-v2/match) ve [takvim belgesi](https://www.sportsapipro.com/docs/api-reference/football-v2/global) esas alınır.
+Use the SportsAPI Pro Football V2 match ID for `{id}`. Preserve missing values as unknown. A score of zero is a valid result. Use `substitute` to identify starters and substitutes, and mark a lineup as official only when `confirmed` is true. See the provider's [match reference](https://www.sportsapipro.com/docs/api-reference/football-v2/match) and [schedule reference](https://www.sportsapipro.com/docs/api-reference/football-v2/global) for match details and kickoff times.
 
-Hata yanıtı örneği `{"error":"source_quota"}`. 401 uygulama tokeni, 404 geçersiz yol veya bulunamayan kayıt, 405 yanlış HTTP metodu, 426 WebSocket yükseltmesi eksik, 429 kota, 502 kaynak yanıtı veya veri biçimi, 503 eksik ayar ve 504 dokuz saniyelik REST zaman aşımı anlamına gelir. Sağlayıcının 429 için gönderdiği sayısal `Retry-After` istemciye iletilir.
+An error response can look like `{"error":"source_quota"}`.
 
-## 5. Canlı bağlantı
+| HTTP status | Meaning |
+|---|---|
+| 401 | The application token is missing or invalid. |
+| 404 | The route is invalid or the requested record could not be found. |
+| 405 | The HTTP method is unsupported. Use GET. |
+| 426 | The request requires a WebSocket upgrade. |
+| 429 | The provider quota is exhausted. The Worker forwards a numeric `Retry-After` header when the provider supplies one. |
+| 502 | The provider request failed or the response format was unexpected. |
+| 503 | A required setting is missing or invalid. |
+| 504 | The provider REST request exceeded the nine-second timeout. |
 
-Uygulamanın sunucusu HTTPS üzerinden WebSocket bağlantısı açar. Canlı liste için `/v1/live`, belirli bir maç için `/v1/live/{id}` kullanılır. Yol aboneliği otomatik seçer. İstemci ayrıca bir subscribe komutu göndermemeli. Yalnız düz metin `ping` isteğine `pong` döner. Diğer istemci mesajları bağlantıyı kapatır.
+## 5. WebSocket connections
 
-Yerel örneği Node.js ile çalıştırın. Tarayıcıların standart WebSocket kurucusu özel yetkilendirme başlığı gönderemez. Bu örnek uygulamanın güvenilir sunucusu içindir.
+Open a secure WebSocket connection from your application server using the same Bearer header as REST. Use `/v1/live` for the live match list or `/v1/live/{id}` for a single match. The path selects the subscriptions automatically. Do not send a separate subscribe command. The Worker replies to a plain-text `ping` with `pong` and closes the connection on any other client message.
+
+Run this local example with Node.js on a trusted server. The standard browser WebSocket constructor cannot set a custom Authorization header.
 
 ```sh
 node --env-file=.dev.vars --input-type=module -e '
@@ -109,38 +124,40 @@ socket.on("message", raw => {
   console.log(message.type, message.channel);
 });
 socket.on("open", () => socket.send("ping"));
-socket.on("error", () => console.error("Bağlantı kurulamadı"));
+socket.on("error", () => console.error("Connection failed"));
 setTimeout(() => socket.close(), 30000);
 '
 ```
 
-| Mesaj | İstemcinin yapacağı işlem |
+| Message | How to handle it |
 |---|---|
-| `connected` | Worker bağlantıyı kabul etti. `channels` beklenen kanalları listeler. Kaynak onayı ayrı gelir. |
-| `subscribed` | Sağlayıcı ilgili kanalı açtı. Zaten paylaşılan bir aboneliğe katılan istemci önceki onayı tekrar almaz. |
-| `snapshot` | İlgili bölümün mevcut verisini işle. |
-| `update` | Skorda yalnız gelen alanları güncelle. Olay listesi geldiyse eski listeyi değiştir. Aynı golü yeniden ekleme. |
-| `error` veya `unavailable` | Kanal reddedildi veya mesaj desteklenen biçime dönüştürülemedi. |
+| `connected` | The Worker accepted the connection. Check `channels` for the expected subscriptions. Provider confirmation arrives separately. |
+| `subscribed` | The provider opened the channel. Clients joining an existing shared subscription do not receive the earlier confirmation again. |
+| `snapshot` | Load the current data for the corresponding section. |
+| `update` | Apply only the score fields present in the message. When a new event list arrives, replace the previous list to avoid counting the same goal twice. |
+| `error` or `unavailable` | The provider rejected the channel or the Worker could not convert the message to a supported format. |
 
-Sentetik örnek
+### Sample score update
 
 ```json
 {"type":"update","channel":"match:7","data":{"eventId":7,"homeScore.current":2}}
 ```
 
-`match:{id}` skor ve maç durumu, `:incidents` olaylar, `:lineups` kadro ve `:stats` takım istatistikleri içindir. Noktalı alanlar kısmi güncellemedir. Gelen mesajda deplasman skoru yoksa önceki değeri değiştirmeyin. İptal edilen gol, sonraki olay listesinden çıkarılabilir.
+The `match:{id}` channel carries the score and match status. The `:incidents`, `:lineups`, and `:stats` suffixes select match events, lineups, and team statistics respectively.
 
-Kaynak koparsa Worker istemciyi 1011 ile kapatabilir. Yeniden bağlantıyı istemci artan beklemeyle yapmalı. Sunucu geçmiş mesajları tekrar oynatmaz. Geç katılan istemci gerektiğinde başlangıç durumunu REST ile tamamlar. Bir gol olayının gelmesiyle VAR hakeminin kimliğinin bilinmesi farklı veri alanlarıdır.
+Dotted keys represent partial updates. In the example above, read `data["homeScore.current"]` and keep the previous away score. A later event list may omit a disallowed goal. Goal events and the identity of the video assistant referee are separate pieces of information.
 
-## 6. Tasarım ve kotalar
+If the provider disconnects, the Worker may close the client connection with code 1011. Reconnect with progressively longer delays. The server does not replay past messages. Clients joining an active stream can fetch missing state through REST.
 
-- Rust kodu Wasm olarak derlenir. `src/lib.rs` izin verilen yolları ve uygulamaya dönen alanları, `src/edge.rs` Cloudflare HTTP ve WebSocket akışını yönetir.
-- `MatchHub` isimli Durable Object içinde tek bir paylaşılan sağlayıcı bağlantısı ve etkin kanal listesi bulunur. Son izleyici ayrıldığında bağlantı kapanır. Kanallar arasında veri sızdırmamak için yalnız ilgili izleyicilere dağıtım yapılır.
-- Aynı anda sürmekte olan özdeş REST istekleri ortak yanıt bekler. İşlem bittiğinde kayıt silinir. Sonradan gelen istek kaynağa yeniden gider. Arşiv, KV, yanıt önbelleği, zamanlayıcı veya veritabanına maç yazımı yoktur. Cloudflare yapılandırmasındaki SQLite destekli sınıf bildirimi platformun Durable Object türünü seçer.
-- [Ücretsiz sağlayıcı kotası](https://www.sportsapipro.com/docs/rate-limits) için güncel günlük limiti kendi hesabınızdan kontrol edin. [WebSocket](https://www.sportsapipro.com/docs/api-reference/football-v2/websocket) mesajları bu kotaya sayılmaz. Aynı maç için farklı alt yollar ayrı çağrıdır. Tüm izleyiciler için birden fazla bağlantıyı uygulama sunucusunda paylaşmak REST kullanımı açısından da faydalıdır.
-- [Cloudflare kotaları](https://developers.cloudflare.com/durable-objects/platform/pricing/) ayrıca geçerlidir. Dış WebSocket açıkken nesne aktif kalır. İlk sürüm tek paylaşılan nesneyle sınırlıdır. Eşzamanlı kullanıcı kapasitesi için üretim garantisi verilmez.
+## 6. Architecture and quotas
 
-## 7. Doğrulama
+- Rust compiles to WebAssembly. `src/lib.rs` defines the allowed routes and response fields. `src/edge.rs` handles HTTP and WebSocket traffic on Cloudflare.
+- The `MatchHub` Durable Object maintains a single shared provider connection and a set of active channels. It sends each message only to clients subscribed to that channel. It closes the provider connection when the last viewer leaves.
+- Identical REST requests share a response while the upstream request is in progress. The Worker removes the entry when the request finishes. A later request contacts the provider again. The service has no match archive, KV store, response cache, scheduled polling, or database writes for match data. The SQLite class declaration in the Cloudflare configuration selects the Durable Object storage backend.
+- Check your account for the current [free plan quota](https://www.sportsapipro.com/docs/rate-limits). [WebSocket messages](https://www.sportsapipro.com/docs/api-reference/football-v2/websocket) do not count toward the REST quota. Each endpoint for a match counts as a separate call. Share subscriptions and initial REST requests across viewers on your application server to reduce usage.
+- [Cloudflare limits and pricing](https://developers.cloudflare.com/durable-objects/platform/pricing/) apply separately. The object stays active while the outbound WebSocket remains open. This version uses one shared object. Production concurrency limits have not been established.
+
+## 7. Verification
 
 ```sh
 npm test
@@ -151,44 +168,46 @@ npm run test:worker
 npx wrangler deploy --dry-run --outdir dist
 ```
 
-Yukarıdaki testler gerçek sağlayıcıya maç sorgusu göndermeden çalışır. GitHub Actions da sentetik veriler kullanır. Canlı testleri ayrıca çalıştırmak REST kotası harcar. Aşağıdaki kimlikleri güncel maçlarla değiştirin.
+These checks run without sending match requests to the provider. GitHub Actions also uses synthetic data. The live tests below consume REST quota. Replace each example ID with a suitable match ID.
 
 ```sh
 npm run test:live -- 12345678
 npm run test:live -- 12345678 --report
 ```
 
-İlk komut derlenmiş Rust servisini yerel Miniflare ortamında çalıştırır, gerçek skor ve maç kanallarını sınar, iki REST isteği yapar. İkinci komut tamamlanmış bir maçın altı REST yolunu kontrol eder. Ham yanıt ve anahtar yazdırmaz.
+The first command runs the compiled Rust Worker locally in Miniflare, tests the live score and match channels, and makes two REST requests. Use a live match ID for this test. The second command checks six REST endpoints for a completed match. Both commands keep raw responses and credentials out of the output.
 
-### 18 Aralık 2026 test özeti
+### Test results from December 18, 2026
 
-- Gerçek sağlayıcı anahtarsız bağlantıya 401 verdi. Yetkili bağlantı 101 aldı. Futbol karşılama mesajı, canlı skor kanal onayı ve güncelleme alındı.
-- Bir Bundesliga maçında dört kanalın aboneliği onaylandı. Kadro, olay ve istatistik verileri geldi. 25 saniyelik doğrudan denemede yalnız o maçın skor kanalında değişiklik görülmedi. Genel skor akışında canlı güncelleme doğrulandı.
-- Yerel Rust Worker üzerinden tamamlanmış bir Süper Lig maçında detay, hakem, kadro, takım istatistikleri, olaylar ve oyuncu performansı yolları 200 döndürdü. Süper Lig canlı gol gecikmesi ölçülmedi.
-- Dokuz Rust birim testi ve dört WebSocket test senaryosu geçti. Yerel sentetik entegrasyon testinde 100 izleyici tek kaynak bağlantısı ve dört abonelik paylaştı. 100 teslim doğrulandı. Sekiz eşzamanlı özdeş REST isteği bir dış çağrı oluşturdu. Sonraki istek yeni çağrı oluşturdu.
-- Wrangler paket kontrolü geçti. Bu test Cloudflare’a yayın yapmaz.
+- The provider returned HTTP 401 without a key and HTTP 101 with a valid key. The client received the football welcome message, a live score subscription confirmation, and an update.
+- For a Bundesliga match, the provider confirmed all four subscriptions and delivered lineups, events, and statistics. The individual match score stayed unchanged during the 25-second direct probe. The general live score channel delivered an update.
+- For a completed Süper Lig match, the local Rust Worker returned HTTP 200 for match details, the main referee, lineups, team statistics, events, and player performance. The test did not measure live goal notification latency for the Süper Lig.
+- Nine Rust unit tests and four WebSocket tests passed. In a synthetic local integration test, 100 viewers shared one upstream connection and four subscriptions. All 100 viewers received the message. Eight identical concurrent REST requests generated one upstream call. A later request generated a new call.
+- Wrangler passed the packaging check without deploying to Cloudflare.
 
-### Üretim doğrulaması
+### Production verification
 
-18 Aralık 2026 tarihli bir dağıtımda sekiz veri yolu 200 döndürdü. Genel ve tek maç WebSocket bağlantılarında 101, kanal onayları ve ping/pong alındı. Genel kanalda güncelleme, maç kanalında kadro, olay ve takım istatistikleri görüntülendi. Test süresince tek maçta skor değişikliği görülmedi. Yetkisiz HTTP ve WebSocket istekleri 401 aldı. Yeniden bağlanma ve 1000 ile kapanış da doğrulandı. Bu gözlemler gecikme veya üretim kapasitesi taahhüdü içermez.
+On December 18, 2026, all eight data endpoints returned HTTP 200 in a deployed instance. Both the general and single-match WebSocket connections completed the HTTP 101 upgrade, received subscription confirmations, and exchanged ping and pong messages.
 
-## 8. Cloudflare Workers dağıtımı
+The general channel delivered updates. The match channels delivered lineups, events, and team statistics. The selected match had no observed score change during the test. Unauthenticated HTTP and WebSocket requests returned HTTP 401. The client successfully reconnected and closed normally with code 1000. These observations provide no guarantee of latency or production capacity.
 
-Depodaki `wrangler.toml` dosyası herkese açık adresleri kapatır. Kendi erişim modelinize göre özel bir rota tanımlayın veya deneme için `workers_dev = true` ayarlayın. İkinci seçenek Worker adresini internete açar. Sağlık yolu herkese açıktır. Veri yolları token gerektirir. `preview_urls = false` olarak kalabilir. `HUB` bağını ve `MatchHub` sınıfının ilk SQLite geçişini koruyun.
+## 8. Deploy to Cloudflare Workers
 
-1. Derlemeyi ve `npx wrangler deploy --dry-run --outdir dist` kontrolünü tamamlayın.
-2. `npx wrangler login` ile giriş yapın. `npx wrangler whoami` ile doğru hesabı kontrol edin. Aynı isimde mevcut bir Worker varsa üzerine yazmadan önce hedefi doğrulayın.
-3. Git dışında kalan `.env.worker.json` dosyasını yalnızca yerel makinede ve sahibi okuyabilecek şekilde oluşturun. `git check-ignore .env.worker.json` ile denetleyin. İki boş değeri kendi sağlayıcı anahtarınız ve en az 32 karakterlik yeni bir rastgele üretim tokeniyle doldurun. Geliştirme tokenini kullanmayın.
+The repository's `wrangler.toml` disables public URLs by default. Configure a route that fits your access requirements or set `workers_dev = true` for testing. Enabling this option exposes the Worker address to the internet. The health endpoint is public. Data endpoints require a token. You can leave `preview_urls = false`. Keep the `HUB` binding and the initial SQLite migration for `MatchHub`.
+
+1. Build the project and run `npx wrangler deploy --dry-run --outdir dist`.
+2. Sign in with `npx wrangler login` and verify the account with `npx wrangler whoami`. If a Worker with the same name already exists, confirm the deployment target before overwriting it.
+3. Create a local `.env.worker.json` file that only its owner can read. Run `git check-ignore .env.worker.json` to confirm Git ignores it. Fill in the blank values below with your provider key and a new random production token of at least 32 characters. Keep the development token separate.
 
 ```json
 {"SPORTS_API_KEY":"","APP_TOKEN":""}
 ```
 
-4. `npx wrangler deploy --secrets-file .env.worker.json` ile yayınlayın. Gizli değerleri güvenli bir yerde yönetin. Dağıtımdan sonra geçici dosyayı kaldırın. Üretim sırlarını README, Git, uygulama paketi veya günlüklerde tutmayın.
-5. `/health` 200, tokensiz `/v1/matches/live` 401 vermeli. Uygulama sunucusunda üretim tokeniyle listeyi ve iki WebSocket yolunu deneyin. [Entegrasyon kılavuzundaki](docs/entegrasyon.md) teslim kontrollerini izleyin.
+4. Deploy with `npx wrangler deploy --secrets-file .env.worker.json`. Store the secrets securely and remove the temporary file after deployment. Keep production secrets out of documentation, Git, application bundles, and logs.
+5. Verify that `/health` returns HTTP 200 and that `/v1/matches/live` returns HTTP 401 without a token. On your application server, use the production token to test the live list and both WebSocket paths. Complete the checks in the [integration guide](docs/entegrasyon.md).
 
-[Wrangler komutları](https://developers.cloudflare.com/workers/wrangler/commands/workers/) · [Cloudflare Secrets](https://developers.cloudflare.com/workers/configuration/secrets/) · [workers.dev adresleri](https://developers.cloudflare.com/workers/configuration/routing/workers-dev/)
+[Wrangler commands](https://developers.cloudflare.com/workers/wrangler/commands/workers/) · [Cloudflare Secrets](https://developers.cloudflare.com/workers/configuration/secrets/) · [workers.dev addresses](https://developers.cloudflare.com/workers/configuration/routing/workers-dev/)
 
-## 9. Lisans ve erişim
+## 9. License and access
 
-MIT lisansı yalnızca kaynak kodunu kapsar. [SportsAPI Pro koşullarını](https://www.sportsapipro.com/terms) inceleyin. Servis yetkili uygulamanın sunucusu için tasarlanmıştır. Sağlayıcı anahtarını paylaşmayın. Ham veriyi ya da genel bir veri servisini üçüncü taraflara açmayın. Herkese açık kaynak kodu, veri dağıtım izni sağlamaz.
+The MIT license covers the source code only. Review the [SportsAPI Pro terms](https://www.sportsapipro.com/terms). This service is intended for an authorized application's backend. Keep the provider key private. Do not expose raw data or a general-purpose data feed to third parties. Publishing the source code grants no data redistribution rights.
