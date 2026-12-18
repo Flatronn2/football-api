@@ -1,0 +1,24 @@
+{
+  "name": "football-api",
+  "private": true,
+  "version": "0.1.0",
+  "license": "MIT",
+  "engines": {
+    "node": ">=22.19"
+  },
+  "scripts": {
+    "probe": "node --env-file-if-exists=.dev.vars scripts/probe.mjs",
+    "test:probe": "node --test scripts/probe.test.mjs",
+    "test": "npm run test:probe && cargo test --locked",
+    "dev": "wrangler dev --local",
+    "build": "worker-build --release",
+    "test:worker": "node scripts/smoke.mjs",
+    "setup:local": "node scripts/check-local.mjs",
+    "test:live": "node --env-file-if-exists=.dev.vars scripts/check-live.mjs"
+  },
+  "devDependencies": {
+    "miniflare": "^5.20261216.0",
+    "wrangler": "^4.176.0",
+    "ws": "^8.23.4"
+  }
+}
